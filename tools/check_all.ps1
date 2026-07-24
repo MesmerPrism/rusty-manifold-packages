@@ -19,6 +19,7 @@ $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 Push-Location $RepoRoot
 try {
     Invoke-Checked "package validation" "python" @("tools\check_packages.py", "--repo-root", ".")
+    Invoke-Checked "deployment closure tests" "python" @("-m", "unittest", "tools.test_package_deployment_closure")
     Invoke-Checked "python compile" "python" @(
         "-m",
         "py_compile",
@@ -27,6 +28,7 @@ try {
         "tools\package_testkit.py",
         "tools\package_testkit_common.py",
         "tools\projected_motion_breath_testkit.py",
+        "tools\test_package_deployment_closure.py",
         "tools\check_device_readiness.py"
     )
     Invoke-Checked "cargo fmt" "cargo" @("fmt", "--all", "--check")

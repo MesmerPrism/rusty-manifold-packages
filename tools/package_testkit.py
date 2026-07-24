@@ -324,23 +324,57 @@ def validate_deployment_links(
     modules_by_id: dict[str, dict[str, Any]],
     checks: list[Check],
 ) -> None:
-    missing: list[str] = []
+    issues: list[str] = []
     for deployment in package.deployments:
         if deployment.get("package_id") != package.manifest.get("package_id"):
-            missing.append(str(deployment.get("package_id")))
-        missing += sorted(set(deployment.get("selected_modules", [])) - ids["modules"])
-        for selection in deployment.get("selected_backends", []):
+            issues.append(f"package:{deployment.get('package_id')}")
+        selected_modules = deployment.get("selected_modules", [])
+        selected_backends = deployment.get("selected_backends", [])
+        selected_module_set = set(selected_modules)
+        backend_module_ids = [selection["module_id"] for selection in selected_backends]
+        backend_module_set = set(backend_module_ids)
+        issues += [
+            f"duplicate-selected-module:{module_id}"
+            for module_id in sorted(
+                module_id
+                for module_id in selected_module_set
+                if selected_modules.count(module_id) > 1
+            )
+        ]
+        issues += [
+            f"duplicate-backend-selection:{module_id}"
+            for module_id in sorted(
+                module_id
+                for module_id in backend_module_set
+                if backend_module_ids.count(module_id) > 1
+            )
+        ]
+        issues += [
+            f"unknown-selected-module:{module_id}"
+            for module_id in sorted(selected_module_set - ids["modules"])
+        ]
+        issues += [
+            f"missing-backend-selection:{module_id}"
+            for module_id in sorted(selected_module_set - backend_module_set)
+        ]
+        issues += [
+            f"ambient-backend-selection:{module_id}"
+            for module_id in sorted(backend_module_set - selected_module_set)
+        ]
+        for selection in selected_backends:
             module = modules_by_id.get(selection["module_id"])
             if module is None:
-                missing.append(selection["module_id"])
+                issues.append(f"unknown-backend-module:{selection['module_id']}")
             elif selection["backend_id"] not in module.get("platform_support", []):
-                missing.append(selection["backend_id"])
+                issues.append(
+                    f"unsupported-backend:{selection['module_id']}:{selection['backend_id']}"
+                )
     append_check(
         checks,
         f"{prefix}.deployment_links",
-        not missing,
-        "deployment links and selected backends resolve",
-        f"deployment links missing: {sorted(set(missing))}",
+        not issues,
+        "deployment links resolve with exactly one supported backend per selected module",
+        f"deployment closure issues: {sorted(set(issues))}",
     )
 
 
